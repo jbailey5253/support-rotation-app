@@ -293,8 +293,33 @@
     };
 
     firebase.initializeApp(firebaseConfig);
+    
+    // Force Firebase to use WebSockets to prevent the sandboxed iframe polling crash
+    if (firebase.database.INTERNAL && firebase.database.INTERNAL.forceWebSockets) {
+      firebase.database.INTERNAL.forceWebSockets();
+    }
+    
     const db = firebase.database();
     let teams = {};
+
+    // Safe Storage Wrappers to prevent PureCloud sandbox crashes
+    const memoryStorage = {};
+    
+    function safeSetStorage(key, value) {
+      try {
+        window.localStorage.setItem(key, value);
+      } catch (e) {
+        memoryStorage[key] = value; // Fallback for PureCloud
+      }
+    }
+
+    function safeGetStorage(key) {
+      try {
+        return window.localStorage.getItem(key);
+      } catch (e) {
+        return memoryStorage[key] || null; // Fallback for PureCloud
+      }
+    }
 
     db.ref('teams').on('value', snapshot => {
       if (snapshot.exists()) {
@@ -375,16 +400,16 @@
 
     function toggleTheme() {
       document.body.classList.toggle('dark');
-      localStorage.setItem('theme', document.body.classList.contains('dark') ? 'dark' : 'light');
+      safeSetStorage('theme', document.body.classList.contains('dark') ? 'dark' : 'light');
     }
 
     function loadTheme() {
-      const saved = localStorage.getItem('theme');
+      const saved = safeGetStorage('theme');
       if (saved === 'dark') document.body.classList.add('dark');
     }
 
     function getDisplayName() {
-      return localStorage.getItem('displayName') || 'Unknown';
+      return safeGetStorage('displayName') || 'Unknown';
     }
 
     function logChange(action) {
@@ -398,13 +423,13 @@
     function submitDisplayName() {
       const name = document.getElementById('username-input').value.trim();
       if (name) {
-        localStorage.setItem('displayName', name);
+        safeSetStorage('displayName', name);
         document.getElementById('username-modal').style.display = 'none';
       }
     }
 
     function checkDisplayName() {
-      const storedName = localStorage.getItem('displayName');
+      const storedName = safeGetStorage('displayName');
       if (storedName) {
         document.getElementById('username-modal').style.display = 'none';
       }

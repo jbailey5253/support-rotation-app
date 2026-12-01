@@ -292,14 +292,22 @@
       catch (e) { return memoryStorage[key] || null; }
     }
 
-    // --- FIREBASE REST API INTEGRATION (Bypasses Sandbox Blocks) ---
+  // --- FIREBASE REST API INTEGRATION (Bypasses Sandbox Blocks) ---
     async function fetchDatabase() {
+      // Don't waste bandwidth if the browser tab is minimized/hidden
+      if (document.hidden) return;
+
       try {
-        const [teamsRes, logsRes] = await Promise.all([
-          fetch(`${DB_URL}/teams.json`),
-          fetch(`${DB_URL}/changeLog.json`)
-        ]);
-        
+        const isLogOpen = document.getElementById('history-log').style.display === 'block';
+
+        // Always fetch the tiny teams list; only fetch the last 10 logs if the Change Log is open
+        const requests = [fetch(`${DB_URL}/teams.json`)];
+        if (isLogOpen) {
+          requests.push(fetch(`${DB_URL}/changeLog.json?orderBy=%22$key%22&limitToLast=10`));
+        }
+
+        const [teamsRes, logsRes] = await Promise.all(requests);
+
         const fetchedTeams = await teamsRes.json();
         if (fetchedTeams) {
           teams = fetchedTeams;
@@ -307,15 +315,17 @@
           render('B');
         }
 
-        const changes = await logsRes.json();
-        const list = document.getElementById('history-list');
-        list.innerHTML = '';
-        if (changes) {
-          Object.values(changes).reverse().slice(0, 10).forEach(entry => {
-            const li = document.createElement('li');
-            li.innerText = entry;
-            list.appendChild(li);
-          });
+        if (logsRes) {
+          const changes = await logsRes.json();
+          const list = document.getElementById('history-list');
+          list.innerHTML = '';
+          if (changes) {
+            Object.values(changes).reverse().forEach(entry => {
+              const li = document.createElement('li');
+              li.innerText = entry;
+              list.appendChild(li);
+            });
+          }
         }
       } catch (e) {
         console.error("Failed to fetch data:", e);
@@ -344,8 +354,8 @@
       fetchDatabase();
     }
 
-    // Poll the database every 3 seconds to sync screens for all agents
-    setInterval(fetchDatabase, 3000);
+    // Poll the database every 5 seconds to sync screens for all agents
+    setInterval(fetchDatabase, 5000);
     fetchDatabase();
 
     // --- UI FUNCTIONS ---
@@ -409,10 +419,11 @@
       document.getElementById('assignment').innerText = msg;
     }
 
-    function toggleChangeLog() {
+   function toggleChangeLog() {
       const log = document.getElementById('history-log');
-      log.style.display = log.style.display === 'block' ? 'none' : 'block';
-    }
+      const isOpening = log.style.display !== 'block';
+      log.style.display = isOpening ? 'block' : 'none';
+      if (isOpening) fetchDatabase();
 
     function toggleTheme() {
       document.body.classList.toggle('dark');

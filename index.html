@@ -283,16 +283,16 @@
 
     // Safe Storage Wrappers to prevent PureCloud sandbox crashes
     function safeSetStorage(key, value) {
-      try { window.localStorage.setItem(key, value); } 
+      try { window.localStorage.setItem(key, value); }
       catch (e) { memoryStorage[key] = value; }
     }
 
     function safeGetStorage(key) {
-      try { return window.localStorage.getItem(key); } 
+      try { return window.localStorage.getItem(key); }
       catch (e) { return memoryStorage[key] || null; }
     }
 
-  // --- FIREBASE REST API INTEGRATION (Bypasses Sandbox Blocks) ---
+    // --- FIREBASE REST API INTEGRATION (Bypasses Sandbox Blocks) ---
     async function fetchDatabase() {
       // Don't waste bandwidth if the browser tab is minimized/hidden
       if (document.hidden) return;
@@ -320,9 +320,9 @@
           const list = document.getElementById('history-list');
           list.innerHTML = '';
           if (changes) {
-            Object.values(changes).reverse().forEach(entry => {
+            Object.keys(changes).sort().reverse().forEach(key => {
               const li = document.createElement('li');
-              li.innerText = entry;
+              li.innerText = changes[key];
               list.appendChild(li);
             });
           }
@@ -338,14 +338,14 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(teams)
       });
-      fetchDatabase(); 
+      fetchDatabase();
     }
 
     async function logChange(action) {
       const time = new Date().toLocaleString();
       const user = getDisplayName();
       const entry = `${time} - ${user}: ${action}`;
-      
+
       await fetch(`${DB_URL}/changeLog.json`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -354,8 +354,11 @@
       fetchDatabase();
     }
 
-    // Poll the database every 5 seconds to sync screens for all agents
+    // Poll the database every 5 seconds and refresh immediately when returning to the tab
     setInterval(fetchDatabase, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) fetchDatabase();
+    });
     fetchDatabase();
 
     // --- UI FUNCTIONS ---
@@ -387,7 +390,7 @@
       const name = teams[teamKey][index].name;
       const newStatus = !teams[teamKey][index].available;
       teams[teamKey][index].available = newStatus;
-      
+
       updateTeamsDB();
       logChange(`${name} marked as ${newStatus ? 'Available' : 'Unavailable'} on ${teamKey}`);
     }
@@ -395,7 +398,7 @@
     function assignNext(teamKey) {
       if (!teams[teamKey] || teams[teamKey].length === 0) return;
       const team = teams[teamKey];
-      
+
       if (team[0].available) {
         const person = team.shift();
         team.push(person);
@@ -419,11 +422,12 @@
       document.getElementById('assignment').innerText = msg;
     }
 
-   function toggleChangeLog() {
+    function toggleChangeLog() {
       const log = document.getElementById('history-log');
       const isOpening = log.style.display !== 'block';
       log.style.display = isOpening ? 'block' : 'none';
       if (isOpening) fetchDatabase();
+    }
 
     function toggleTheme() {
       document.body.classList.toggle('dark');
